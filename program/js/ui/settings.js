@@ -68,8 +68,6 @@ function setupSettingsPanel() {
     panel.classList.add('open');
     overlay.hidden = false;
     requestAnimationFrame(() => overlay.classList.add('show'));
-    // 摘要可能已过期（例如上次改完值后关闭面板），打开时统一刷新一次
-    if (window.ClockPanelGroups) window.ClockPanelGroups.refresh();
     if (closeBtn.focus) closeBtn.focus({ preventScroll: true });
   }
 

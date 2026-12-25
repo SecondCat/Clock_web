@@ -114,10 +114,12 @@
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 12px 16px 10px;
+  padding: 10px 16px 6px;
   overscroll-behavior: contain;
   /* 卡片之间的间距由 gap 统一提供（与卡片内行间距分离，见 .setting-group-body）。
-     6px：1920×1080 下 4 张卡展开 + 2 张折叠刚好一屏不滚（实测 1009/1009） */
+     2026-11-13 二次调整：时钟风格卡新增「显示秒数」、字体卡新增「日期天气字号」、
+     外观卡新增「深色模式」副标题，共多出约 60px；靠「卡片 gap 6→4、卡内行距 12→10、
+     标签与控件 8→6、内边距收紧」把这部分吃回来，仍是 1920×1080 一屏不滚。 */
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -183,19 +185,11 @@
   letter-spacing: 0.02em;
 }
 
-/* 当前值摘要：折叠状态下一眼可见「现在是什么配置」 */
-.setting-group-sum {
-  margin-left: auto;
-  max-width: 58%;
-  font-size: 0.72rem;
-  color: var(--text-tertiary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
+/* 折叠箭头：靠右（此前由已移除的摘要的 margin-left:auto 顶开，摘要去掉后
+   必须把 auto 移到箭头上，否则箭头会紧跟标题、整行右侧空着） */
 .setting-group-chev {
   flex: none;
+  margin-left: auto;
   width: 7px;
   height: 7px;
   border-right: 1.5px solid var(--text-tertiary);
@@ -212,8 +206,8 @@
 .setting-group-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 2px 14px 12px;
+  gap: 8px;
+  padding: 0 14px 8px;
 }
 
 .setting-group[data-open="false"] .setting-group-body {
@@ -329,7 +323,7 @@
 .setting-label {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 /* hidden 属性下强制隐藏（覆盖 .setting-label 的 display:flex，

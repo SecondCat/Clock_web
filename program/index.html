@@ -97,16 +97,15 @@
 
     <div class="settings-body">
 
-      <!-- 分组规范（2026-11-13 改版）：每个分组是一张可折叠卡片。
-           head 里三个元素必须有：.setting-group-title（标题）、.setting-group-sum（当前值摘要，
-           由 ui/panel-groups.js 渲染）、.setting-group-chev（折叠箭头）。
-           data-open 表示展开状态，由 panel-groups.js 读写并持久化到 state.uiOpen。 -->
+      <!-- 分组规范：每个分组是一张可折叠卡片。head 里两个元素必须有：
+           .setting-group-title（标题）与 .setting-group-chev（折叠箭头）。
+           data-open 表示展开状态，由 ui/panel-groups.js 读写并持久化到 state.uiOpen。
+           标题右侧不再显示当前值摘要（2026-11-13 按要求移除），避免折叠时信息重复。 -->
 
       <!-- 1. 时钟风格 -->
       <section class="setting-group" data-group="clock" data-open="true">
         <button class="setting-group-head" type="button" aria-expanded="true" aria-controls="group-body-clock">
           <span class="setting-group-title">时钟风格</span>
-          <span class="setting-group-sum" data-sum="clock"></span>
           <span class="setting-group-chev" aria-hidden="true"></span>
         </button>
         <div class="setting-group-body" id="group-body-clock">
@@ -124,7 +123,13 @@
             <span class="toggle-text">显示数字时间</span>
             <input type="checkbox" id="analog-digital-toggle" class="toggle-switch" checked>
           </label>
-          <!-- 日期/天气显示与字号：所有风格通用，始终显示（不受风格影响） -->
+          <!-- 秒数 / 日期 / 天气：所有风格通用，始终显示（不受风格影响）。
+               显示秒数从「时间格式」移到这里（2026-11-13），与日期/天气同属
+               「主画面显示哪些元素」，时间格式卡片只保留 12/24 与 AM/PM。 -->
+          <label class="toggle-row">
+            <span class="toggle-text">显示秒数</span>
+            <input type="checkbox" id="show-seconds-toggle" class="toggle-switch" checked>
+          </label>
           <label class="toggle-row" id="show-date-row">
             <span class="toggle-text">显示日期</span>
             <input type="checkbox" id="show-date-toggle" class="toggle-switch" checked>
@@ -133,10 +138,6 @@
             <span class="toggle-text">显示天气</span>
             <input type="checkbox" id="show-weather-toggle" class="toggle-switch" checked>
           </label>
-          <label class="setting-label">
-            <span class="label-text">日期天气字号</span>
-            <input type="range" id="info-font-slider" class="setting-slider" data-unit="px" min="10" max="28" step="1" value="16">
-          </label>
         </div>
       </section>
 
@@ -144,7 +145,6 @@
       <section class="setting-group" id="font-settings" data-group="font" data-open="true">
         <button class="setting-group-head" type="button" aria-expanded="true" aria-controls="group-body-font">
           <span class="setting-group-title">字体 <span class="current-style-label" id="current-style-label"></span></span>
-          <span class="setting-group-sum" data-sum="font"></span>
           <span class="setting-group-chev" aria-hidden="true"></span>
         </button>
         <div class="setting-group-body" id="group-body-font">
@@ -164,6 +164,10 @@
             <span class="label-text">数字间距</span>
             <input type="range" id="digit-gap-slider" class="setting-slider" data-unit="em" min="-0.6" max="0.8" step="0.05" value="0">
           </label>
+          <label class="setting-label">
+            <span class="label-text">日期天气字号</span>
+            <input type="range" id="info-font-slider" class="setting-slider" data-unit="px" min="10" max="28" step="1" value="16">
+          </label>
           <button id="clear-font-cache-btn" class="action-btn">🗑 清空字体缓存</button>
           <p class="setting-hint" id="font-cache-hint">缓存可加速字体加载；如遇显示异常可清空重载。</p>
         </div>
@@ -173,7 +177,6 @@
       <section class="setting-group" data-group="look" data-open="true">
         <button class="setting-group-head" type="button" aria-expanded="true" aria-controls="group-body-look">
           <span class="setting-group-title">外观</span>
-          <span class="setting-group-sum" data-sum="look"></span>
           <span class="setting-group-chev" aria-hidden="true"></span>
         </button>
         <div class="setting-group-body" id="group-body-look">
@@ -183,10 +186,15 @@
             <span class="label-text">配色预设</span>
             <select id="palette-select" class="setting-select" aria-label="配色预设"></select>
           </label>
-          <div class="toggle-group" role="radiogroup" aria-label="主题模式">
-            <button class="theme-option" data-mode="auto" role="radio" aria-checked="true">🌗 自动</button>
-            <button class="theme-option" data-mode="light" role="radio" aria-checked="false">☀ 浅色</button>
-            <button class="theme-option" data-mode="dark" role="radio" aria-checked="false">🌙 深色</button>
+          <!-- 主题按钮组上方补「深色模式」副标题，与「配色预设」下拉保持同样的
+               「副标题 + 控件」两层结构（用 div 而非 label：这里没有单一关联控件） -->
+          <div class="setting-label">
+            <span class="label-text">深色模式</span>
+            <div class="toggle-group" role="radiogroup" aria-label="主题模式">
+              <button class="theme-option" data-mode="auto" role="radio" aria-checked="true">🌗 自动</button>
+              <button class="theme-option" data-mode="light" role="radio" aria-checked="false">☀ 浅色</button>
+              <button class="theme-option" data-mode="dark" role="radio" aria-checked="false">🌙 深色</button>
+            </div>
           </div>
           <p class="setting-hint" id="auto-theme-hint">自动模式：6:00 – 18:00 浅色，其余时间深色</p>
           <!-- 霓虹光效（内部实现为数字发光层）：三层模糊副本，光紧贴笔画
@@ -205,7 +213,6 @@
       <section class="setting-group" data-group="format" data-open="false">
         <button class="setting-group-head" type="button" aria-expanded="false" aria-controls="group-body-format">
           <span class="setting-group-title">时间格式</span>
-          <span class="setting-group-sum" data-sum="format"></span>
           <span class="setting-group-chev" aria-hidden="true"></span>
         </button>
         <div class="setting-group-body" id="group-body-format">
@@ -214,14 +221,10 @@
             <button class="format-option" data-format="12" role="radio" aria-checked="false">12 小时制</button>
           </div>
           <label class="toggle-row">
-            <span class="toggle-text">显示秒数</span>
-            <input type="checkbox" id="show-seconds-toggle" class="toggle-switch" checked>
-          </label>
-          <label class="toggle-row">
             <span class="toggle-text">显示 AM/PM</span>
             <input type="checkbox" id="show-ampm-toggle" class="toggle-switch" checked>
           </label>
-          <p class="setting-hint">「显示 AM/PM」仅 12 小时制下生效；关闭秒数或 AM/PM 后时/分显示不受影响。</p>
+          <p class="setting-hint">「显示 AM/PM」仅 12 小时制下生效；关闭后时/分显示不受影响。</p>
         </div>
       </section>
 
@@ -229,7 +232,6 @@
       <section class="setting-group" data-group="data" data-open="false">
         <button class="setting-group-head" type="button" aria-expanded="false" aria-controls="group-body-data">
           <span class="setting-group-title">同步与天气</span>
-          <span class="setting-group-sum" data-sum="data"></span>
           <span class="setting-group-chev" aria-hidden="true"></span>
         </button>
         <div class="setting-group-body" id="group-body-data">
@@ -267,7 +269,6 @@
       <section class="setting-group" data-group="display" data-open="false">
         <button class="setting-group-head" type="button" aria-expanded="false" aria-controls="group-body-display">
           <span class="setting-group-title">显示</span>
-          <span class="setting-group-sum" data-sum="display"></span>
           <span class="setting-group-chev" aria-hidden="true"></span>
         </button>
         <div class="setting-group-body" id="group-body-display">
