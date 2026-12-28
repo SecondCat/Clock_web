@@ -160,6 +160,10 @@ const GEO_OPTIONS = {
   maximumAge: 5 * 60 * 1000,
 };
 
+/* ---------- 网页更新检测常量 ---------- */
+const UPDATE_CHECK_INTERVAL = 5 * 60 * 1000; // 轮询资源指纹的间隔：5 分钟
+const UPDATE_BASELINE_DELAY = 2500;          // 首次建立基线指纹的延迟（等首屏稳定，ms）
+
 /* ---------- 命名空间导出 ---------- */
 window.ClockConfig = {
   STORAGE_KEY,
@@ -179,6 +183,8 @@ window.ClockConfig = {
   WEATHER_REFRESH_AFTER_VISIBLE,
   WEATHER_MAX_AGE,
   GEO_OPTIONS,
+  UPDATE_CHECK_INTERVAL,
+  UPDATE_BASELINE_DELAY,
 };
 
 })();

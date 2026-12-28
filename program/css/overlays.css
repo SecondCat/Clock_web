@@ -284,16 +284,21 @@ body[data-glow="on"][data-theme="dark"] .glow-dup {
   display: block;
 }
 
-/* 主数字组：半径以主字号为准 */
-body[data-glow="on"] .glow-dup.main.d1 { filter: blur(0.054em); opacity: 1; }
-body[data-glow="on"] .glow-dup.main.d2 { filter: blur(0.141em); opacity: 0.80; }
-body[data-glow="on"] .glow-dup.main.d3 { filter: blur(0.326em); opacity: 0.32; }
+/* 主数字组：半径以主字号为准。
+   --glow-pulse（em，默认 0）是「渲染刷新脉冲」：js/core/glow.js 每秒在
+   0 与 +0.0002em 之间切换一次（92px 字号下约 0.018px，实拍像素差 max 3/255），
+   使 filter 的模糊参数变化 → 浏览器必须重建整层模糊渲染缓存，
+   光晕与主文字在同一帧重新栅格化，避免长时间复用旧缓存导致的渲染错位。 */
+body[data-glow="on"] .glow-dup.main.d1 { filter: blur(calc(0.054em + var(--glow-pulse, 0em))); opacity: 1; }
+body[data-glow="on"] .glow-dup.main.d2 { filter: blur(calc(0.141em + var(--glow-pulse, 0em))); opacity: 0.80; }
+body[data-glow="on"] .glow-dup.main.d3 { filter: blur(calc(0.326em + var(--glow-pulse, 0em))); opacity: 0.32; }
 
 /* 次要单元组：半径乘以 --seconds-scale，与秒数字号的相对比例和主数字一致
-   （em 仍解析为主字号，故用 calc 相乘得到「秒数尺寸下的同一比例」） */
-body[data-glow="on"] .glow-dup.sub.d1 { filter: blur(calc(0.054em * var(--seconds-scale, 0.28))); opacity: 1; }
-body[data-glow="on"] .glow-dup.sub.d2 { filter: blur(calc(0.141em * var(--seconds-scale, 0.28))); opacity: 0.80; }
-body[data-glow="on"] .glow-dup.sub.d3 { filter: blur(calc(0.326em * var(--seconds-scale, 0.28))); opacity: 0.32; }
+   （em 仍解析为主字号，故用 calc 相乘得到「秒数尺寸下的同一比例」；
+     脉冲量同样乘以该比例，保持与主数字一致的相对变化幅度） */
+body[data-glow="on"] .glow-dup.sub.d1 { filter: blur(calc((0.054em + var(--glow-pulse, 0em)) * var(--seconds-scale, 0.28))); opacity: 1; }
+body[data-glow="on"] .glow-dup.sub.d2 { filter: blur(calc((0.141em + var(--glow-pulse, 0em)) * var(--seconds-scale, 0.28))); opacity: 0.80; }
+body[data-glow="on"] .glow-dup.sub.d3 { filter: blur(calc((0.326em + var(--glow-pulse, 0em)) * var(--seconds-scale, 0.28))); opacity: 0.32; }
 
 /* 浅色模式下本开关不产生效果：文字压到次要色，提示「当前不生效」，
    但仍可操作（改的是深色/夜间时段的表现，自动模式下不该被锁死）

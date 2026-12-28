@@ -40,6 +40,22 @@ let dups = [];     // 两组 × 三层副本
 let pairs = [];    // [主节点, 副本节点] 配对
 let mode = 'off';  // 'on' | 'off'（2026-11-12 起只保留一档，开启即原强光参数）
 
+/* 渲染刷新脉冲（2026-12-25）：每秒把 --glow-pulse 在 0 与 PULSE 之间切一次。
+   - 作用：blur 参数变化会令浏览器重建模糊图层的渲染缓存（filter 的栅格结果），
+     该层与主文字在同一个绘制层里一并重新栅格化 → 消除旧缓存/时序导致的
+     光晕与文字错位，同时实现「界面每秒刷新」。
+   - 为什么不用 transform 微移（原 forceRepaint 的 translateZ 0↔1px）：
+     那只推动合成器重新合成，不触发重新栅格化；而且让 #clock-app 常驻为
+     合成层，在非整数 DPR（Windows 125%/150%）下与文字产生半像素错位。
+   - 幅度取 0.0002em：92px 字号下约 0.018px（d1 半径的 0.37%、d3 的 0.06%），
+     实拍（1920×1080，深色+发光）两相位像素差 max 3/255、均值 0.0036，
+     肉眼不可察觉（0.001em 时 max 5/255、600+ 像素差 >2，故不用）。
+     幅度只需让 filter 参数的真实数值变化即可使渲染缓存失效，越小越好。
+     CSS 侧见 css/overlays.css「--glow-pulse」。
+   - 相位按「秒的奇偶」决定（偶秒 0、奇秒 PULSE），不保存可变状态：
+     固定时间的截图脚本因此天然落在确定相位（12:34:56 → 0em），可复现。 */
+const PULSE = '0.0002em';
+
 /** 当前是否应当存在发光层 */
 function shouldGlow() {
   return mode === 'on';
@@ -126,6 +142,19 @@ function destroy() {
   dups.forEach((d) => d.remove());
   dups = [];
   pairs = [];
+  if (els.timeDisplay) els.timeDisplay.style.removeProperty('--glow-pulse');
+}
+
+/** 渲染刷新脉冲：每秒调用一次（由 main.js 的整秒调度驱动），
+    相位取「对齐时间秒数的奇偶」：偶数秒 0em、奇数秒 +PULSE。
+    @param {number} [atMs] 对齐后的毫秒时间（默认 Date.now()） */
+function pulse(atMs) {
+  if (!dups.length) return;
+  const t = typeof atMs === 'number' ? atMs : Date.now();
+  const on = Math.floor(t / 1000) % 2 === 1;
+  if (els.timeDisplay) {
+    els.timeDisplay.style.setProperty('--glow-pulse', on ? PULSE : '0em');
+  }
 }
 
 /** 主结构与副本结构因位数变化而不一致时需要重建
@@ -187,6 +216,7 @@ window.ClockGlow = {
   apply,
   refresh,
   sync,
+  pulse,
   get mode() { return mode; },
   get layerCount() { return dups.length; },
 };

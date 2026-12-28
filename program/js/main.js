@@ -19,7 +19,6 @@ const {
   tick, forceRefresh, applyDigitWidth, scheduleDigitMeasure, scheduleLayoutInfoBar, setupLayoutObserver,
   startLayoutVerify, stopLayoutVerify,
 } = window.ClockRender;
-const { els } = window.ClockDom;
 const {
   buildAnalogClockFace, updateAnalogClock,
 } = window.ClockAnalog;
@@ -50,6 +49,9 @@ const {
 const {
   setup: setupFullscreenGuard,
 } = window.ClockFullscreen;
+const {
+  setup: setupUpdateWatcher, start: startUpdateWatcher, stop: stopUpdateWatcher,
+} = window.ClockUpdate;
 
 const {
   SYNC_INTERVAL,
@@ -63,8 +65,6 @@ let tickTimer = null;
 let analogRafId = null;
 let syncTimer = null;    // 周期校准定时器（与时钟动画同生命周期：隐藏暂停、退出清理）
 let weatherTimer = null; // 天气定时刷新（同生命周期管理）
-let repaintTimer = null; // 强制重绘定时器（保持渲染管线活跃，防止长时间静止导致渲染错误/显存问题）
-let repaintFlag = false; // 强制重绘的交替标志（translateZ 微移 0/1px，视觉无差异）
 let running = false;     // 动画是否处于运行状态（页面可见性控制）
 
 /** 整秒对齐调度：定时到「下一个整秒 + 少量容差」，使秒数准点跳变，
@@ -76,6 +76,9 @@ function scheduleTick() {
     if (!running) return;
     try {
       tick();
+      // 渲染刷新脉冲：每秒让发光层的模糊半径变化一次（肉眼不可察觉），
+      // 强制整层重新栅格化，取代原每 500ms 的 translateZ 强制重绘（见 glow.js）
+      if (window.ClockGlow) window.ClockGlow.pulse(nowMs());
     } finally {
       scheduleTick();
     }
@@ -120,22 +123,9 @@ function startClockAnimation() {
   if (weatherTimer === null) {
     weatherTimer = setInterval(() => updateWeather(), WEATHER_REFRESH_INTERVAL); // 每 10 分钟刷新天气
   }
-  // 强制重绘：所有浏览器一律启用（2026-11-12 按要求统一行为，不再按 UA 分支）
-  if (repaintTimer === null) {
-    repaintTimer = setInterval(forceRepaint, 500); // 每 500ms 强制重绘一次（2fps）
-  }
   syncAnalogLoop();
   startLayoutVerify();
-}
-
-/** 强制重绘全局屏幕：切换 #clock-app 的 translateZ（0↔1px，Z 轴微移视觉无差异），
-    强制浏览器合成器重新合成整个页面。长时间静止显示（minimal 数字不变）时，
-    浏览器可能进入异常状态或 GPU/显存累积导致渲染错误，周期性强制重绘可规避。
-    ⚠ 2026-11-06：该手段在低内存 Firefox 上反而造成黑块/残影（整层反复重新栅格化 +
-    大字发光阴影），故轻量档与 Firefox 下不启动，见 startClockAnimation 的条件。 */
-function forceRepaint() {
-  repaintFlag = !repaintFlag;
-  if (els.app) els.app.style.transform = repaintFlag ? 'translateZ(1px)' : 'translateZ(0px)';
+  startUpdateWatcher(); // 网页更新检测（与动画同生命周期：隐藏暂停、可见恢复）
 }
 
 /** 停止全部定时器与动画循环（页面隐藏/退出时调用） */
@@ -153,12 +143,9 @@ function stopClockAnimation() {
     clearInterval(weatherTimer);
     weatherTimer = null;
   }
-  if (repaintTimer !== null) {
-    clearInterval(repaintTimer);
-    repaintTimer = null;
-  }
   stopAnalogLoop();
   stopLayoutVerify();
+  stopUpdateWatcher();
 }
 
 /** 退出/隐藏时释放全部后台资源：停止定时器与动画、中断请求 */
@@ -230,6 +217,9 @@ function init() {
 
   // 全屏保持守卫：意外退出全屏后 5 秒自动恢复并给出横幅提示
   setupFullscreenGuard();
+
+  // 网页更新检测：定时比对静态资源指纹，检测到新版本自动刷新（见 core/update.js）
+  setupUpdateWatcher();
 
   // 浏览器主题色跟随浅/深模式与配色预设变化（自动主题切换亦同步）
   watchThemeColor();
