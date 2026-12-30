@@ -197,8 +197,9 @@
             </div>
           </div>
           <p class="setting-hint" id="auto-theme-hint">自动模式：6:00 – 18:00 浅色，其余时间深色</p>
-          <!-- 霓虹光效（内部实现为数字发光层）：三层模糊副本，光紧贴笔画
-               （见 js/core/glow.js、css/overlays.css）。
+          <!-- 霓虹光效：三层 text-shadow 发光，在文字同一次绘制中合成
+               （见 css/overlays.css §9.2；2026-12-30 由 filter: blur 副本改为阴影，
+               避免旧版 Android Firefox 上模糊离屏层产生的字形碎片错位）。
                只在深色模式下生效：浅色背景上同样强度会发灰发脏，故浅色下不发光
                （CSS 用 body[data-glow][data-theme="dark"] 限定，切回深色自动恢复）。 -->
           <label class="toggle-row" id="glow-toggle-row">

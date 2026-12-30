@@ -69,28 +69,41 @@ function hashText(s) {
   return s.length.toString(16) + '-' + (h >>> 0).toString(16);
 }
 
-/** 取单个资源的指纹片段：优先 ETag/Last-Modified/长度，服务器不给校验头才退回内容哈希 */
+/** 取单个资源的指纹片段：优先 ETag/Last-Modified/长度；服务器明确不支持 HEAD（405/501）
+    或 HEAD 正常但完全没有校验头时才退回 GET 内容哈希。
+    ⚠ 网络类失败（throw）不能按单个资源退回 hash：那样同一份文件会在
+    「有校验头」和「hash」两种表示之间切换，下一次检测就会把同一版本误判成
+    更新并触发刷新（本地单线程 http.server 并发 32 个 HEAD 时实测会偶发）。
+    因此 HEAD 异常直接抛错，由 computeFingerprint 整体重试 / 跳过本轮。 */
 async function metaOf(url) {
-  try {
-    const res = await fetch(url, { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' });
-    if (res.ok) {
-      const etag = res.headers.get('etag') || '';
-      const lm = res.headers.get('last-modified') || '';
-      if (etag || lm) {
-        return url + '@' + etag + '|' + lm + '|' + (res.headers.get('content-length') || '');
-      }
+  const res = await fetch(url, { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' });
+  if (res.ok) {
+    const etag = res.headers.get('etag') || '';
+    const lm = res.headers.get('last-modified') || '';
+    if (etag || lm) {
+      return url + '@' + etag + '|' + lm + '|' + (res.headers.get('content-length') || '');
     }
-  } catch (e) { /* 退回 GET 内容比对 */ }
-  const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
-  if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + url);
-  return url + '@hash:' + hashText(await res.text());
+  } else if (res.status !== 405 && res.status !== 501) {
+    throw new Error('HEAD HTTP ' + res.status + ' ' + url);
+  }
+  const g = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
+  if (!g.ok) throw new Error('HTTP ' + g.status + ' ' + url);
+  return url + '@hash:' + hashText(await g.text());
 }
 
-/** 当前服务器上的资源指纹（任一资源请求失败则整体抛错，本轮跳过） */
+/** 当前服务器上的资源指纹（任一资源请求失败则整体重试一次，仍失败则本轮跳过） */
 async function computeFingerprint() {
-  const urls = assetUrls();
-  const parts = await Promise.all(urls.map(metaOf));
-  return parts.join('\n');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const urls = assetUrls();
+      const parts = await Promise.all(urls.map(metaOf));
+      return parts.join('\n');
+    } catch (e) {
+      if (attempt === 1) throw e;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+  }
+  throw new Error('unreachable');
 }
 
 /** 检测到更新后：预热缓存 → 整页刷新（只执行一次） */

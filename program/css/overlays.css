@@ -232,73 +232,58 @@
 }
 
 /* ==========================================================================
-   9.2 数字发光（body[data-glow]）
+   9.2 霓虹光效 / 数字发光（body[data-glow]）
    ==========================================================================
-   结构：js/glow.js 把时间串复制成两组 × 三层绝对定位副本，每层一个高斯模糊、
-        各自不同不透明度，叠加后形成光晕；主文字不动。
-        · main 组：时 / 分 / 冒号（主字号）
-        · sub  组：秒数 + AM/PM（--seconds-scale 倍主字号）
-   为什么分两组：模糊半径以 em 表达，em 取的是 .time-display 主字号。秒数只有
-   0.28 倍主字号，沿用同一半径会让它的光晕相对自身字号放大 3.6 倍 —— 变成一团
-   糊光，与主数字锐利的管状光晕质感不同，两者交界处出现可见断层
-   （2026-11-12 用户反馈「秒数光晕与分数光晕之间撕裂」）。分组后 sub 组半径乘以
-   同一比例，整屏光晕质感一致。
-   为什么是三层：原霓虹的亮度集中在 0–15px（1px 处 ΔL 43.9、3px 32.0、
-   12px 4.4、20px 0.3），单层或两层拟合不出这条陡衰减，会变成「背景一团光」；
-   三层 5/13/30 的像素差 1.57%（两层 16/64 是 14.33%）。
-   为什么半径用 em：字号变化时光晕等比缩放；固定 px 会让小字号糊成一团、
-   大字号几乎看不见。92px 字号下即 5 / 13 / 30px。
-   为什么不再给副本加 translateZ(0)：副本升为独立合成层后，在非整数设备像素比
-   （Windows 125%/150% 缩放）下会与主文字的栅格化吸附点不同，产生半像素错位 ——
-   光晕与笔画边缘对不齐，看上去像被直线切开。filter 本身已隔离绘制，
-   去掉该声明后三组副本与主文字始终在同一次绘制中对齐（2026-11-12 修复）。
-   档位只有一个「开」：2026-11-12 按要求合并，开启即原 strong 参数
-   （不透明度 1 / 0.80 / 0.32），原 soft 档已移除。
-   副本颜色统一取主色，避免秒数与 AM/PM 的次要灰混进光晕（否则光里有灰字影）。
-   只在深色模式生效（2026-11-13）：浅色底上光晕会发灰发脏，用户要求浅色不发光。
-   限定写在显示开关上（body[data-glow="on"][data-theme="dark"]），节点仍保留 ——
-   切回深色/自动进入夜间时段即恢复，不必重建副本；浅色下 display:none 不参与绘制。 */
+   2026-12-30 起改为「text-shadow 三层发光」，不再使用 filter: blur() 副本。
+   为什么换掉 filter 副本（原实现：复制时间串成两组 × 三层 .glow-dup，各加
+   filter: blur()）：
+   - 在 Android 7 + Firefox（WebRender/旧 GPU 驱动）上运行一段时间后，主数字的
+     模糊副本会偶发渲染成巨大的错位字形碎片，只有改窗口尺寸/缩放/横竖屏才恢复；
+     打开设置面板不重排底层画面，因此不会恢复（用户真机截图定位）。
+   - 秒数/AM-PM 的副本字号只有 0.28 倍、且体积小，从未出现该现象——问题集中在
+     大面积 filter 离屏层 + 重复字形栅格上（旧设备纹理/字形缓存压力）。
+   - 2026-12-25 加的「每秒切 --glow-pulse 强制重建模糊层」反而让该问题更快、更
+     扎堆地出现（每秒都在重建大面积离屏层），2026-12-30 一并移除。
+   现在为什么用 text-shadow：
+   - 阴影与文字在同一次绘制里直接合成，不产生离屏 surface、不复制 DOM 字形层、
+     不依赖 filter 缓存，旧 GPU 驱动链路上的出错面大幅减少；主数字只在分钟变化时
+     重绘，也不会再触发整层模糊重建。
+   - 观感与原三层 blur 基本一致：实测（1920×1080 深色 92px）阴影版与旧 filter
+     版光晕区平均亮度 67.02 vs 67.99、平均绝对差 1.08/255；整体均值差 0.024。
+   参数如何来的：
+   - CSS text-shadow 的 blur-radius = 2 × 高斯标准差；原 filter blur 的 σ 为
+     0.054 / 0.141 / 0.326em → 阴影半径取 0.108 / 0.282 / 0.652em。
+   - 三层颜色均取主色 rgb(var(--accent-rgb))，alpha 对应原层不透明度 1 / 0.80 / 0.32。
+   - 秒数/AM-PM 用同一组 em 值，但写在 .seconds / .ampm 上（em 在各自元素求值，
+     字号是主号的 0.28 倍）→ 光晕自动等比缩小，不需要单独的 --seconds-scale。
+   - 深色才生效、浅色不发光；关闭时规则不匹配，极小极简原有软投影不受影响。 */
 
-.glow-dup {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  user-select: none;
-  /* 主数字由 applyDigitStack() 写正数 z-index，本层 0 即位于其下 */
-  z-index: 0;
-  color: rgb(var(--accent-rgb));
-  /* 极简给 .time-display 加了一层黑色软投影，副本必须清掉，否则光晕发脏 */
-  text-shadow: none;
-  display: none;
+/* 主数字与冒号（时/分/冒号继承 .time-display 的阴影） */
+body[data-glow="on"][data-theme="dark"] .time-display {
+  text-shadow:
+    0 0 0.108em rgba(var(--accent-rgb), 1),
+    0 0 0.282em rgba(var(--accent-rgb), 0.80),
+    0 0 0.652em rgba(var(--accent-rgb), 0.32);
 }
 
-.glow-dup * {
-  color: inherit;
+/* 极简原有的一层黑色软投影（0 2px 24px rgba(0,0,0,.06)）要保留：
+   上面的规则会整体覆盖 text-shadow，因此在极简下把它排在最前（最上层）。 */
+body[data-style="minimal"][data-glow="on"][data-theme="dark"] .time-display {
+  text-shadow:
+    0 2px 24px rgba(0, 0, 0, 0.06),
+    0 0 0.108em rgba(var(--accent-rgb), 1),
+    0 0 0.282em rgba(var(--accent-rgb), 0.80),
+    0 0 0.652em rgba(var(--accent-rgb), 0.32);
 }
 
-/* 显示开关：仅深色模式（浅色下副本不绘制，见上方说明） */
-body[data-glow="on"][data-theme="dark"] .glow-dup {
-  display: block;
+/* 次要单元（秒数 + AM/PM）：em 在自身字号求值 → 光晕等比缩小 */
+body[data-glow="on"][data-theme="dark"] .time-display .seconds,
+body[data-glow="on"][data-theme="dark"] .time-display .ampm {
+  text-shadow:
+    0 0 0.108em rgba(var(--accent-rgb), 1),
+    0 0 0.282em rgba(var(--accent-rgb), 0.80),
+    0 0 0.652em rgba(var(--accent-rgb), 0.32);
 }
-
-/* 主数字组：半径以主字号为准。
-   --glow-pulse（em，默认 0）是「渲染刷新脉冲」：js/core/glow.js 每秒在
-   0 与 +0.0002em 之间切换一次（92px 字号下约 0.018px，实拍像素差 max 3/255），
-   使 filter 的模糊参数变化 → 浏览器必须重建整层模糊渲染缓存，
-   光晕与主文字在同一帧重新栅格化，避免长时间复用旧缓存导致的渲染错位。 */
-body[data-glow="on"] .glow-dup.main.d1 { filter: blur(calc(0.054em + var(--glow-pulse, 0em))); opacity: 1; }
-body[data-glow="on"] .glow-dup.main.d2 { filter: blur(calc(0.141em + var(--glow-pulse, 0em))); opacity: 0.80; }
-body[data-glow="on"] .glow-dup.main.d3 { filter: blur(calc(0.326em + var(--glow-pulse, 0em))); opacity: 0.32; }
-
-/* 次要单元组：半径乘以 --seconds-scale，与秒数字号的相对比例和主数字一致
-   （em 仍解析为主字号，故用 calc 相乘得到「秒数尺寸下的同一比例」；
-     脉冲量同样乘以该比例，保持与主数字一致的相对变化幅度） */
-body[data-glow="on"] .glow-dup.sub.d1 { filter: blur(calc((0.054em + var(--glow-pulse, 0em)) * var(--seconds-scale, 0.28))); opacity: 1; }
-body[data-glow="on"] .glow-dup.sub.d2 { filter: blur(calc((0.141em + var(--glow-pulse, 0em)) * var(--seconds-scale, 0.28))); opacity: 0.80; }
-body[data-glow="on"] .glow-dup.sub.d3 { filter: blur(calc((0.326em + var(--glow-pulse, 0em)) * var(--seconds-scale, 0.28))); opacity: 0.32; }
 
 /* 浅色模式下本开关不产生效果：文字压到次要色，提示「当前不生效」，
    但仍可操作（改的是深色/夜间时段的表现，自动模式下不该被锁死）

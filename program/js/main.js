@@ -76,9 +76,6 @@ function scheduleTick() {
     if (!running) return;
     try {
       tick();
-      // 渲染刷新脉冲：每秒让发光层的模糊半径变化一次（肉眼不可察觉），
-      // 强制整层重新栅格化，取代原每 500ms 的 translateZ 强制重绘（见 glow.js）
-      if (window.ClockGlow) window.ClockGlow.pulse(nowMs());
     } finally {
       scheduleTick();
     }
