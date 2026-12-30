@@ -234,41 +234,46 @@
 /* ==========================================================================
    9.2 霓虹光效 / 数字发光（body[data-glow]）
    ==========================================================================
-   2026-12-30 起改为「text-shadow 三层发光」，不再使用 filter: blur() 副本。
-   为什么换掉 filter 副本（原实现：复制时间串成两组 × 三层 .glow-dup，各加
-   filter: blur()）：
-   - 在 Android 7 + Firefox（WebRender/旧 GPU 驱动）上运行一段时间后，主数字的
-     模糊副本会偶发渲染成巨大的错位字形碎片，只有改窗口尺寸/缩放/横竖屏才恢复；
-     打开设置面板不重排底层画面，因此不会恢复（用户真机截图定位）。
-   - 秒数/AM-PM 的副本字号只有 0.28 倍、且体积小，从未出现该现象——问题集中在
-     大面积 filter 离屏层 + 重复字形栅格上（旧设备纹理/字形缓存压力）。
-   - 2026-12-25 加的「每秒切 --glow-pulse 强制重建模糊层」反而让该问题更快、更
-     扎堆地出现（每秒都在重建大面积离屏层），2026-12-30 一并移除。
-   现在为什么用 text-shadow：
-   - 阴影与文字在同一次绘制里直接合成，不产生离屏 surface、不复制 DOM 字形层、
-     不依赖 filter 缓存，旧 GPU 驱动链路上的出错面大幅减少；主数字只在分钟变化时
-     重绘，也不会再触发整层模糊重建。
-   - 观感与原三层 blur 基本一致：实测（1920×1080 深色 92px）阴影版与旧 filter
-     版光晕区平均亮度 67.02 vs 67.99、平均绝对差 1.08/255；整体均值差 0.024。
-   参数如何来的：
-   - CSS text-shadow 的 blur-radius = 2 × 高斯标准差；原 filter blur 的 σ 为
-     0.054 / 0.141 / 0.326em → 阴影半径取 0.108 / 0.282 / 0.652em。
-   - 三层颜色均取主色 rgb(var(--accent-rgb))，alpha 对应原层不透明度 1 / 0.80 / 0.32。
-   - 秒数/AM-PM 用同一组 em 值，但写在 .seconds / .ampm 上（em 在各自元素求值，
-     字号是主号的 0.28 倍）→ 光晕自动等比缩小，不需要单独的 --seconds-scale。
-   - 深色才生效、浅色不发光；关闭时规则不匹配，极小极简原有软投影不受影响。 */
+   2026-12-30 二次修复：主数字的光晕改为 js/core/glow.js 预烘焙的 PNG 位图
+   （<img id="glow-layer" class="glow-layer">），本文件只负责：
+     - 位图层的定位与显隐（仅深色 + 开关开启时显示）；
+     - 秒数 / AM-PM 的 text-shadow 发光（字号仅 0.28 倍、半径小，真机从未出现异常）。
+   为什么主数字不再用 text-shadow：
+   - 用户真机（Android 7 + Firefox，旧 Adreno GPU / WebRender）在 text-shadow
+     版本下仍出现矩形黑块/旧画面残块盖住主数字与阴影范围内的信息栏，且只有
+     转屏/缩放/全屏才清除。主数字三层阴影半径最大 0.652em（92px 字号 ≈ 60px CSS，
+     设备像素近 180px），在旧 Adreno 驱动的大半径 blur / picture-cache tile 路径
+     上会触发渲染缺陷（Mozilla 在 Adreno 3xx 记录过多起 blur/文字/瓦片缺陷）。
+   - 预烘焙位图把光晕变成普通图片：不经过大半径 blur shader / 阴影图元，主数字
+     每分钟才重新生成一次，秒数更新不再触碰主光晕，文字本身走普通绘制路径。
+   光晕参数未变（由 glow.js 的 SHADOW_LAYERS 生成）：半径 0.108 / 0.282 / 0.652em，
+   alpha 1 / 0.80 / 0.32，颜色 rgb(var(--accent-rgb))。
+   ⚠ 不要把这组阴影重新加回 .time-display 的 text-shadow（见 AGENTS.md §8）。 */
 
-/* 主数字与冒号（时/分/冒号继承 .time-display 的阴影） */
-body[data-glow="on"][data-theme="dark"] .time-display {
+/* 主数字光晕位图层：绝对定位铺在数字下方，尺寸/偏移由 glow.js 按字形包围盒写入 */
+.glow-layer {
+  position: absolute;
+  /* 与数字层叠：数字槽位 z-index 为正、冒号 1000；光晕 z-index 0 位于其下 */
+  z-index: 0;
+  display: none;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+body[data-glow="on"][data-theme="dark"] .glow-layer.ready {
+  display: block;
+}
+
+/* 回退路径：canvas 位图生成失败（极旧引擎/内存不足）时才把 text-shadow 加回主数字。
+   正常路径下该属性不匹配，主数字不带任何 accent 阴影（只保留极简自带软投影）。 */
+body[data-glow="on"][data-theme="dark"][data-glow-layer="fallback"] .time-display {
   text-shadow:
     0 0 0.108em rgba(var(--accent-rgb), 1),
     0 0 0.282em rgba(var(--accent-rgb), 0.80),
     0 0 0.652em rgba(var(--accent-rgb), 0.32);
 }
-
-/* 极简原有的一层黑色软投影（0 2px 24px rgba(0,0,0,.06)）要保留：
-   上面的规则会整体覆盖 text-shadow，因此在极简下把它排在最前（最上层）。 */
-body[data-style="minimal"][data-glow="on"][data-theme="dark"] .time-display {
+body[data-style="minimal"][data-glow="on"][data-theme="dark"][data-glow-layer="fallback"] .time-display {
   text-shadow:
     0 2px 24px rgba(0, 0, 0, 0.06),
     0 0 0.108em rgba(var(--accent-rgb), 1),

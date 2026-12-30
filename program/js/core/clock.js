@@ -73,6 +73,9 @@ function tick() {
   // 负间距层叠时左侧字符始终盖住右侧字符（内部仅在位数变化时重算）
   applyDigitStack();
 
+  // 主数字光晕位图同步：仅当时/分文本变化时立即重绘（内部比对，未变直接返回）
+  if (window.ClockGlow && window.ClockGlow.sync) window.ClockGlow.sync();
+
   // 自动主题：每分钟检查一次即可（秒变化不影响主题）
   if (state.themeMode === 'auto') {
     const minKey = now.getHours() * 60 + now.getMinutes();
