@@ -26,8 +26,9 @@
      - 每个数字按 DOM 中 .digit 槽位的实际包围盒居中绘制：槽位宽度、字体、
        字重、数字间距（含负间距层叠）、全局缩放、横竖屏媒体查询全部自动跟随
        DOM 布局，不需要在 JS 里复刻排版公式。
-     - 绘制完成后用 destination-out 擦掉字形本体，只留光晕；主文字由 DOM 精确
-       盖在上方（光晕层 z-index:0，数字 z-index 为正）。
+     - **不挖空字形**：位图内字形以主文字同色（`--digit-color`）不透明填充，与 DOM
+       主文字（z-index 为正，盖在光晕层上方）颜色一致，叠加处不出现透明缺口/彩边；
+       光晕仍由三层阴影围绕字形向外汇出。
    只在深色 + 开关开启时显示：由 CSS `body[data-glow="on"][data-theme="dark"]
    .glow-layer.ready` 控制；浅色/关闭时本模块移除图片 src 以释放内存，切回时
    由 MutationObserver 触发重绘。
@@ -76,6 +77,36 @@ function accentRgb() {
   ctx.fillRect(0, 0, 1, 1);
   const d = ctx.getImageData(0, 0, 1, 1).data;
   return `${d[0]}, ${d[1]}, ${d[2]}`;
+}
+
+/** 把任意 CSS 颜色写法（含 color-mix / color(srgb ...)）归一化为 rgb()/rgba() 字符串 */
+function normalizeColor(cssColor) {
+  const c = document.createElement('canvas');
+  c.width = 1;
+  c.height = 1;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#000';
+  ctx.fillStyle = cssColor;
+  ctx.fillRect(0, 0, 1, 1);
+  const d = ctx.getImageData(0, 0, 1, 1).data;
+  return d[3] >= 255 ? `rgb(${d[0]}, ${d[1]}, ${d[2]})` : `rgba(${d[0]}, ${d[1]}, ${d[2]}, ${d[3] / 255})`;
+}
+
+/** 主文字目标颜色：--digit-color（color-mix(accent 30%, text)）。
+    不从 .time-display 直接读 computed color —— 它在主题/配色切换时有 0.5s color 过渡，
+    会读到中间色；用一个不带过渡的探针元素取同一变量的目标色。 */
+let colorProbe = null;
+function mainTextColor() {
+  const td = els.timeDisplay;
+  if (!td) return '#fff';
+  if (!colorProbe || !colorProbe.isConnected) {
+    colorProbe = document.createElement('span');
+    colorProbe.style.cssText = 'position:absolute;left:-9999px;top:-9999px;visibility:hidden;'
+      + 'pointer-events:none;transition:none;color:var(--digit-color, var(--text-color));';
+    document.body.appendChild(colorProbe);
+  }
+  const raw = getComputedStyle(colorProbe).color || getComputedStyle(td).color;
+  return normalizeColor(raw);
 }
 
 function ensureLayer() {
@@ -146,6 +177,7 @@ function render() {
   if (tdRect.width <= 0 || tdRect.height <= 0 || fontSize <= 0) return;
 
   const accent = accentRgb();
+  const fillColor = mainTextColor();
   // 将每个字形包围盒换算到 .time-display 的布局坐标（去掉 CSS zoom）
   const items = glyphs.map((g) => {
     const r = g.rect;
@@ -181,7 +213,7 @@ function render() {
   const fontWeight = cs.fontWeight;
   const fontStyle = cs.fontStyle;
   const sig = [
-    accent, fontSize, fontWeight, fontStyle, fontFamily, layoutW, layoutH,
+    accent, fillColor, fontSize, fontWeight, fontStyle, fontFamily, layoutW, layoutH,
     items.map((it) => `${it.char}:${it.left.toFixed(2)},${it.top.toFixed(2)},${it.width.toFixed(2)},${it.height.toFixed(2)}`).join(';'),
   ].join('|');
   if (sig === lastSig && img.classList.contains('ready')) return;
@@ -222,10 +254,11 @@ function render() {
     };
   });
 
-  // 1) 三层阴影：每次先铺不透明字形以生成阴影，颜色透明度由 shadowColor 给出
+  // 三层阴影 + 同色字形填充：每次绘制同时产出该层阴影与主文字同色填充，
+  // 最终字形本体不透明（不挖空），与上方 DOM 主文字颜色一致；阴影在字形外围累积。
   for (const L of SHADOW_LAYERS) {
     ctx.save();
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = fillColor;
     ctx.shadowColor = `rgba(${accent}, ${L.alpha})`;
     ctx.shadowBlur = L.blurEm * fontSize * BACKING_SCALE;
     ctx.shadowOffsetX = 0;
@@ -233,15 +266,6 @@ function render() {
     for (const d of draws) ctx.fillText(d.char, d.x, d.y);
     ctx.restore();
   }
-
-  // 2) 擦除字形本体，只留下光晕；字形由 DOM 主文字以更高 z-index 盖在上面
-  ctx.save();
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.fillStyle = '#000';
-  ctx.shadowColor = 'transparent';
-  ctx.shadowBlur = 0;
-  for (const d of draws) ctx.fillText(d.char, d.x, d.y);
-  ctx.restore();
 
   img.style.left = `${leftPx}px`;
   img.style.top = `${topPx}px`;
